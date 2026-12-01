@@ -1,0 +1,915 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1d4e89">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ベンチノート">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>卓球ベンチノート</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<style>
+/* Layout: bench tool. Camera preview + table-blue scoreboard, 4-step point entry, two-perspective analysis where every row plays its video scenes, game-break sheet with the 1-minute timer */
+:root{
+  --bg:#edf1f7; --surface:#ffffff; --surface-2:#e2e8f1; --fg:#14223a; --muted:#56657d; --line:#cbd4e2;
+  --table:#1d4e89; --table-fg:#ffffff; --card:#fbfcfe; --card-fg:#14223a; --ball:#ee8420; --rec:#e0302f;
+  --win:#1b8455; --win-soft:#d9efe4; --loss:#c23a3a; --loss-soft:#f7dfdf; --loss-mid:#e59a9a;
+  --font-score:"Barlow Condensed","Arial Narrow",sans-serif;
+  --font-body:"Noto Sans JP","Hiragino Sans","Yu Gothic",system-ui,sans-serif;
+  color-scheme:light;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#0d1524; --surface:#15203a; --surface-2:#1d2a47; --fg:#e7edf7; --muted:#97a6bf; --line:#2a3a5b;
+  --table:#1f5394; --table-fg:#ffffff; --card:#e8edf5; --card-fg:#101b30; --ball:#f39a3e; --rec:#ff5150;
+  --win:#43c289; --win-soft:#13352a; --loss:#f07070; --loss-soft:#3c1c21; --loss-mid:#8a3d44; color-scheme:dark}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.55;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px 32px;display:grid;gap:14px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--ball);outline-offset:2px}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.brand{font-weight:700;font-size:17px;letter-spacing:.02em;margin-right:auto;display:flex;align-items:center;gap:8px}
+.brand i{width:12px;height:12px;border-radius:50%;background:var(--ball);display:inline-block}
+.badge{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--surface-2);color:var(--muted)}
+.btn{border:1px solid var(--line);background:var(--surface);padding:7px 14px;border-radius:8px;font-size:14px}
+.btn.primary{background:var(--table);border-color:var(--table);color:var(--table-fg);font-weight:700}
+.btn.rec{background:var(--rec);border-color:var(--rec);color:#fff;font-weight:700}
+.btn:disabled{opacity:.4;cursor:default}
+
+/* camera */
+.cam{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:16/9;width:100%}
+.cam video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
+.cam .ph{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:10px;color:#cfd8e6;font-size:13px;text-align:center;padding:16px}
+.cam .ph b{color:#fff;font-size:15px}
+.cam .hud{position:absolute;left:10px;top:10px;display:flex;gap:6px;align-items:center;background:rgba(0,0,0,.55);color:#fff;border-radius:6px;padding:3px 8px;font-size:13px;font-variant-numeric:tabular-nums}
+.cam .hud i{width:10px;height:10px;border-radius:50%;background:var(--rec);animation:blink 1.2s steps(2) infinite}
+.cam .mini{position:absolute;right:10px;top:10px;background:rgba(0,0,0,.55);color:#fff;border-radius:6px;padding:2px 8px;font-family:var(--font-score);font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+@keyframes blink{50%{opacity:.2}}
+.recbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.recbar .info{font-size:12px;color:var(--muted);margin-right:auto;min-width:0}
+
+/* scoreboard */
+.board{background:var(--table);color:var(--table-fg);border-radius:12px;padding:12px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px}
+.side{display:grid;justify-items:center;gap:6px;min-width:0}
+.pname{font-weight:700;font-size:15px;display:flex;align-items:center;gap:6px;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.serve{width:12px;height:12px;border-radius:50%;background:var(--ball);box-shadow:0 0 0 3px rgba(255,255,255,.25);flex:none}
+.serve.off{visibility:hidden}
+.nums{display:flex;align-items:flex-end;gap:8px}
+.flip{font-family:var(--font-score);font-weight:700;background:var(--card);color:var(--card-fg);border-radius:6px;min-width:66px;text-align:center;font-size:52px;line-height:1.05;padding:2px 6px;position:relative;font-variant-numeric:tabular-nums}
+.flip::after{content:"";position:absolute;left:0;right:0;top:50%;height:2px;background:var(--table);opacity:.35}
+.flip.g{min-width:32px;font-size:24px;padding:0 4px}
+.mid{display:grid;justify-items:center;gap:2px;font-size:12px;opacity:.9;text-align:center;padding:0 6px;border-left:2px solid rgba(255,255,255,.7);border-right:2px solid rgba(255,255,255,.7)}
+.mid b{font-family:var(--font-score);font-size:22px;letter-spacing:.04em}
+.ctx{text-align:center;font-size:13px;color:var(--muted)}
+.ctx strong{color:var(--fg)}
+
+/* tabs */
+.tabs{display:flex;gap:4px;background:var(--surface-2);padding:4px;border-radius:10px}
+.tabs button{flex:1;border:0;background:transparent;padding:8px;border-radius:7px;font-weight:500;color:var(--muted)}
+.tabs button[aria-selected="true"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+
+/* record layout */
+.recgrid{display:grid;gap:14px}
+.recl{display:grid;gap:10px;align-content:start;min-width:0}
+@media (min-width:900px){.recgrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+
+/* entry */
+.entry{display:grid;gap:12px}
+.step{display:grid;gap:6px}
+.slab{font-size:13px;font-weight:700;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.slab small{font-weight:400;color:var(--muted)}
+.slab .no{font-family:var(--font-score);font-size:15px;color:var(--muted)}
+.who{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.whob{border:2px solid transparent;border-radius:10px;padding:12px;font-weight:700;font-size:16px;min-height:56px}
+.whob.me{background:var(--win-soft);color:var(--win)}
+.whob.op{background:var(--loss-soft);color:var(--loss)}
+.whob[aria-pressed="true"].me{border-color:var(--win);background:var(--win);color:var(--bg)}
+.whob[aria-pressed="true"].op{border-color:var(--loss);background:var(--loss);color:var(--bg)}
+.opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
+.opts.c3{grid-template-columns:repeat(3,1fr)}
+.opt{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:10px 6px;font-size:14px;min-height:46px;line-height:1.25}
+.opt[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg);font-weight:700}
+.opt:disabled{opacity:.3;cursor:default}
+.opt.miss{border-style:dashed}
+.foot{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.last{font-size:13px;color:var(--muted);margin-right:auto;min-width:0;flex:1 1 200px}
+
+/* analysis */
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--surface);padding:5px 12px;border-radius:99px;font-size:13px}
+.chip[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:12px;min-width:0}
+.panel h3{margin:0;font-size:14px;color:var(--muted);font-weight:500;letter-spacing:.04em}
+.panel h3 b{color:var(--fg);font-size:16px}
+.hint{font-size:12px;color:var(--muted)}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tile{background:var(--surface-2);border-radius:8px;padding:8px 10px;min-width:0}
+.tile .k{font-size:12px;color:var(--muted)}
+.tile .v{font-family:var(--font-score);font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.tile .v small{font-size:14px;color:var(--muted);font-weight:600;margin-left:4px}
+.persp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sub{font-size:12px;font-weight:700;display:flex;justify-content:space-between;gap:8px}
+.sub.w{color:var(--win)} .sub.l{color:var(--loss)}
+.sub small{font-weight:400;color:var(--muted)}
+.blist{display:grid;gap:3px}
+.bar{display:grid;grid-template-columns:7.6em 1fr 1.6em 1.2em;gap:6px;align-items:center;font-size:13px;border:0;background:transparent;text-align:left;padding:3px 4px;border-radius:6px;width:100%}
+.bar.play:hover{background:var(--surface-2)}
+.bar .lab{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .track{height:10px;background:var(--surface-2);border-radius:5px;overflow:hidden;display:flex}
+.bar .fill{height:100%}
+.bar .cnt{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+.pl{color:var(--table);font-size:11px;text-align:center}
+.legend{font-size:11px;color:var(--muted);display:flex;gap:10px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:3px;vertical-align:-1px}
+.court{display:grid;gap:4px}
+.court .cl{font-size:12px;color:var(--muted)}
+.court .cells{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;border:2px solid var(--table);border-radius:4px;padding:3px}
+.court .cell{text-align:center;padding:6px 2px;border-radius:2px;font-size:12px;line-height:1.2;border:0;color:var(--fg)}
+.court .cell b{display:block;font-family:var(--font-score);font-size:20px;font-variant-numeric:tabular-nums}
+.combo{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;font-size:13px;padding:7px 4px;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;width:100%}
+.combo:last-child{border-bottom:0}
+.dot{width:10px;height:10px;border-radius:50%}
+.combo .x{font-family:var(--font-score);font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.advice{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.advice li{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;padding:10px 12px;border-radius:8px;background:var(--surface-2)}
+.advice .tag{font-size:11px;font-weight:700;padding:2px 7px;border-radius:5px;margin-top:2px;white-space:nowrap}
+.tag.bad{background:var(--loss-soft);color:var(--loss)} .tag.good{background:var(--win-soft);color:var(--win)}
+.advice b{display:block;font-size:14px}
+.advice span{font-size:13px;color:var(--muted)}
+.flow svg{width:100%;height:auto;display:block}
+.empty{color:var(--muted);font-size:14px;text-align:center;padding:24px}
+.none{font-size:13px;color:var(--muted)}
+
+/* log */
+.log{display:grid;gap:12px}
+.lg h4{margin:0 0 6px;font-size:13px;color:var(--muted)}
+.row{display:grid;grid-template-columns:2em 3.4em 1fr auto;gap:8px;font-size:13px;padding:6px 8px;border-bottom:1px solid var(--line);align-items:center}
+.row .r{font-weight:700}
+.row .r.w{color:var(--win)} .row .r.l{color:var(--loss)}
+.row .sc{font-family:var(--font-score);font-size:16px;font-variant-numeric:tabular-nums}
+.row .meta{color:var(--muted)}
+.vbtn{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:2px 8px;font-size:12px;color:var(--table)}
+
+/* sheets */
+.sheet{position:fixed;inset:0;z-index:20;background:rgba(8,14,26,.6);display:flex;align-items:flex-end;justify-content:center;padding-top:calc(env(safe-area-inset-top,0px) + 24px)}
+.sheet-in{background:var(--bg);width:100%;max-width:760px;max-height:100%;overflow:auto;border-radius:16px 16px 0 0;padding-block:18px calc(20px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:14px}
+.sheet h2{margin:0;font-size:20px;text-wrap:balance}
+.brk-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.timer{font-family:var(--font-score);font-size:40px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--table);line-height:1}
+.timer.over{color:var(--loss)}
+.timer-l{font-size:11px;color:var(--muted);text-align:right}
+.orders{counter-reset:o;display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.orders li{counter-increment:o;display:grid;grid-template-columns:2em 1fr;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px}
+.orders li::before{content:counter(o);font-family:var(--font-score);font-size:24px;font-weight:700;color:var(--loss);line-height:1}
+.orders b{display:block}
+.orders span{font-size:13px;color:var(--muted)}
+.keep{background:var(--win-soft);border-radius:10px;padding:10px 12px;font-size:14px}
+.keep b{color:var(--win)}
+.summ{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;display:grid;gap:4px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.form{display:grid;gap:12px}
+.form label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.form input,.form select{font:inherit;font-size:16px;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--fg)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 16px;border-radius:8px;font-size:14px;z-index:40;max-width:calc(100% - 32px)}
+.pv{width:100%;max-height:60vh;background:#000;border-radius:10px;display:block}
+.plhead{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.plhead b{font-size:16px}
+.plhead span{font-size:13px;color:var(--muted)}
+.plnote{font-size:13px;color:var(--muted)}
+.confirm{background:var(--loss-soft);border-radius:10px;padding:10px 12px;font-size:13px;display:grid;gap:8px}
+
+@media (max-width:620px){
+  .flip{min-width:56px;font-size:44px}
+  .tiles{grid-template-columns:repeat(2,1fr)}
+  .persp{grid-template-columns:1fr}
+  .opts{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}
+  .opt{font-size:13px}
+  .mid{font-size:11px}
+}
+@media (prefers-reduced-motion:reduce){.cam .hud i{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="brand"><i></i>卓球ベンチノート</div>
+    <span class="badge" id="sampleBadge" hidden>サンプルの試合</span>
+    <button class="btn" id="newBtn">新しい試合</button>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tab-rec" aria-selected="true">記録</button>
+    <button role="tab" id="tab-ana" aria-selected="false">分析</button>
+    <button role="tab" id="tab-log" aria-selected="false">ログ</button>
+  </div>
+
+  <section id="v-rec">
+    <div class="recgrid">
+      <div class="recl">
+        <div class="cam">
+          <video id="preview" playsinline muted autoplay></video>
+          <div class="ph" id="camPh"><b>カメラは止まっています</b><span>スマホを三脚に固定し、台全体が入る位置から撮影してください。</span><button class="btn primary" id="camBtn">カメラを起動</button></div>
+          <div class="hud" id="hud" hidden><i></i><span id="recTime">0:00</span></div>
+          <div class="mini" id="mini" hidden></div>
+        </div>
+        <div class="recbar">
+          <div class="info" id="recInfo">録画しなくても記録と分析はできます</div>
+          <button class="btn rec" id="recBtn" disabled>録画開始</button>
+          <button class="btn" id="saveVidBtn" hidden>動画を保存</button>
+        </div>
+        <div class="board" aria-live="polite">
+          <div class="side">
+            <div class="pname"><span class="serve" id="srvMe"></span><span id="nmMe"></span></div>
+            <div class="nums"><div class="flip" id="ptMe">0</div><div class="flip g" id="gmMe">0</div></div>
+          </div>
+          <div class="mid"><span id="fmt"></span><b id="gno">G1</b><span>ゲーム</span></div>
+          <div class="side">
+            <div class="pname"><span id="nmOp"></span><span class="serve" id="srvOp"></span></div>
+            <div class="nums"><div class="flip g" id="gmOp">0</div><div class="flip" id="ptOp">0</div></div>
+          </div>
+        </div>
+        <div class="ctx" id="ctx"></div>
+      </div>
+      <div class="entry" id="entry"></div>
+    </div>
+  </section>
+
+  <section id="v-ana" hidden>
+    <div style="display:grid;gap:12px">
+      <div class="chips" id="anaChips"></div>
+      <div id="anaBody" style="display:grid;gap:12px"></div>
+    </div>
+  </section>
+  <section id="v-log" hidden><div class="log" id="logBody"></div></section>
+</div>
+
+<div class="sheet" id="brk" hidden><div class="sheet-in" id="brkIn"></div></div>
+
+<div class="sheet" id="player" hidden><div class="sheet-in">
+  <div class="plhead"><b id="plTitle"></b><span id="plPos"></span></div>
+  <video class="pv" id="pv" playsinline controls></video>
+  <div class="plnote" id="plNote"></div>
+  <div class="acts">
+    <button class="btn" id="plPrev">前の場面</button>
+    <button class="btn" id="plReplay">もう一度</button>
+    <button class="btn" id="plNext">次の場面</button>
+    <button class="btn primary" id="plClose">閉じる</button>
+  </div>
+</div></div>
+
+<div class="sheet" id="setup" hidden><div class="sheet-in">
+  <h2>新しい試合</h2>
+  <form class="form" id="setupForm">
+    <div class="two">
+      <label>選手（ベンチ側）<input id="fMe" maxlength="12" value="選手A"></label>
+      <label>対戦相手<input id="fOp" maxlength="12" value="対戦相手"></label>
+    </div>
+    <div class="two">
+      <label>試合形式<select id="fBest"><option value="3">3ゲームマッチ</option><option value="5" selected>5ゲームマッチ</option><option value="7">7ゲームマッチ</option></select></label>
+      <label>第1ゲームのサーブ<select id="fFirst"><option value="me">選手（ベンチ側）</option><option value="opp">対戦相手</option></select></label>
+    </div>
+    <div class="confirm" id="setupWarn"></div>
+    <div class="acts"><button type="button" class="btn" id="setupCancel">やめる</button><button type="submit" class="btn primary">試合を始める</button></div>
+  </form>
+</div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+/* ================= data ================= */
+const TECH={miss:'相手のミス',serve:'サーブ',receive:'レシーブ',drive:'ドライブ',tsutsuki:'ツッツキ',block:'ブロック',smash:'スマッシュ',flick:'フリック・チキータ',stop:'ストップ',other:'その他'};
+const W_TECH=['miss','serve','receive','drive','tsutsuki','block','smash','flick','stop','other'];
+const L_TECH=W_TECH.slice(1);
+const COURSE={fore:'フォア',middle:'ミドル',back:'バック'};
+const C_KEYS=['fore','middle','back'];
+const KEY='ttbench.app.v1';
+const PRE=10, POST=1.5;   // seconds of video before / after the moment the coach started entering a point
+const $=id=>document.getElementById(id);
+const other=s=>s==='me'?'opp':'me';
+const esc=s=>String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+
+const MISS={
+  serve:'入れることを最優先。長短の変化は残しつつ、確実に入る種類に絞る。',
+  receive:'相手サーブの回転が読めていない。ラケットの動きを最後まで見て、まずは低く安全に返す。',
+  drive:'強打しすぎか打点が遅い。8割の力で回転をかけて入れる。足を動かして体の正面で打つ。',
+  tsutsuki:'浮くかネットにかかっている。ボールの下を薄くとらえ、低く深く送る。',
+  block:'面が合っていない。台から下がらず、相手の回転に合わせて角度を早めに作る。',
+  smash:'決め急いでいる。十分に高いボールだけを待ち、強さよりコースで決める。',
+  flick:'台上で無理をしている。ストップやツッツキの選択肢も増やす。',
+  stop:'ネットか長く浮いている。無理せずツッツキで深く送る。',
+  other:'無理な打球を減らし、つなぐ意識を持つ。'
+};
+const BEAT={
+  serve:'相手が待っているサーブを使いすぎ。長いサーブやコースの違うサーブを混ぜて的を絞らせない。',
+  receive:'レシーブが甘く狙われている。短く止めるか、相手のミドルへ深く速く送る。',
+  drive:'ドライブを打ち返されている。コースをミドルへ集め、回転量や緩急に変化をつける。',
+  tsutsuki:'ツッツキを打たれている。もっと短く低く。または自分から先に打って先手を取る。',
+  block:'ブロックで押し込まれている。台から下がらず、コースを変えて返す。',
+  smash:'スマッシュを返されている。コースを厳しく、相手のミドルを狙う。',
+  flick:'フリック・チキータを狙われている。コースと強さを変えて読ませない。',
+  stop:'ストップが長く打たれている。もっと短く、ネット際に落とす。',
+  other:'相手の得意な形に入られている。展開を変える。'
+};
+const COUNTER={
+  serve:'相手のサーブを取れていない。回転の見極めを優先し、まずは台に入れる。',
+  receive:'相手はレシーブから攻めてくる。サーブの長短とコースを散らす。',
+  drive:'相手のドライブが得点源。低く短いボールで打たせないか、先にこちらから仕掛ける。',
+  tsutsuki:'相手のツッツキに崩されている。ツッツキを待って、打ちにいく準備をする。',
+  block:'相手のブロックが固い。単調に打たず、コースと緩急を変える。',
+  smash:'高いボールを与えている。返球を低く抑える。',
+  flick:'台上を先に攻められている。台上は短く低く、ロングサーブも混ぜる。',
+  stop:'相手のストップで前後に揺さぶられている。前に詰める準備をしておく。',
+  other:'相手の得意な展開になっている。'
+};
+const COURSE_LOSS={
+  fore:'フォア側を突かれている。基本姿勢を少しフォア寄りにし、戻りを早く。',
+  middle:'ミドルの処理で迷っている。フォアかバックかを早く決め、体を寄せて打つ。',
+  back:'バック側を突かれている。バックでも先手を取るか、回り込みの準備を。'
+};
+
+let S,D,anaSel=null,timerId=null;
+let sel={w:null,wt:null,lt:null,c:null,v:null};
+const emptySel=()=>({w:null,wt:null,lt:null,c:null,v:null});
+
+/* ================= video storage (IndexedDB) ================= */
+const vdb=(()=>{
+  let p=null;
+  const open=()=>p||(p=new Promise((res,rej)=>{
+    const r=indexedDB.open('ttbench-video',1);
+    r.onupgradeneeded=()=>{const s=r.result.createObjectStore('chunks',{autoIncrement:true});s.createIndex('clip','clip');};
+    r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);
+  }));
+  const run=(mode,fn)=>open().then(db=>new Promise((res,rej)=>{
+    const t=db.transaction('chunks',mode);const out=fn(t.objectStore('chunks'));
+    t.oncomplete=()=>res(out&&'result' in out?out.result:undefined);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);
+  }));
+  return {
+    add:(clip,seq,blob)=>run('readwrite',s=>s.add({clip,seq,blob})),
+    blob:(clip,type)=>run('readonly',s=>s.index('clip').getAll(IDBKeyRange.only(clip))).then(rows=>new Blob((rows||[]).sort((a,b)=>a.seq-b.seq).map(r=>r.blob),{type})),
+    clear:()=>run('readwrite',s=>s.clear())
+  };
+})();
+
+/* ================= rules ================= */
+function firstServer(g){return g%2===1?S.first:other(S.first);}
+function server(g,a,b){const n=a+b,f=firstServer(g);const t=n<20?Math.floor(n/2)%2:(n-20)%2;return t===0?f:other(f);}
+function derive(){
+  const games=[];let g=1,a=0,b=0,gw={me:0,opp:0},over=false;
+  let cur={g,pts:[],a:0,b:0,done:false};games.push(cur);
+  S.points.forEach((p,i)=>{
+    if(over)return;
+    const srv=server(g,a,b),win=p.w==='me';
+    cur.pts.push({...p,win,srv,a,b,i,g});
+    win?a++:b++;cur.a=a;cur.b=b;
+    if((a>=11||b>=11)&&Math.abs(a-b)>=2){
+      cur.done=true;cur.winner=a>b?'me':'opp';gw[cur.winner]++;
+      if(gw.me>S.bestOf/2||gw.opp>S.bestOf/2){over=true;return;}
+      g++;a=0;b=0;cur={g,pts:[],a:0,b:0,done:false};games.push(cur);
+    }
+  });
+  return {games,gw,over,cur,srv:over?null:server(cur.g,cur.a,cur.b)};
+}
+function techOk(t,player,srv){if(t==='serve')return player===srv;if(t==='receive')return player!==srv;return true;}
+
+/* ================= state storage ================= */
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){toast('記録を保存できませんでした。端末の空き容量を確認してください');}}
+function load(){try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&Array.isArray(v.points)){v.clips=v.clips||[];return v;}}catch(e){}return null;}
+
+function sampleMatch(){
+  let seed=11;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+  const pick=obj=>{const ks=Object.keys(obj).filter(k=>obj[k]>0);let t=ks.reduce((x,k)=>x+obj[k],0),r=rnd()*t;for(const k of ks){r-=obj[k];if(r<=0)return k;}return ks[0];};
+  const P=[{
+    meW:{wt:{miss:3,drive:4,block:1,smash:1,serve:1,flick:1},lt:{block:3,tsutsuki:2,drive:2,receive:1,stop:1},c:{back:5,middle:2,fore:1}},
+    opW:{wt:{drive:5,miss:3,flick:1,serve:1,block:1},lt:{tsutsuki:3,receive:3,drive:2,block:2},c:{fore:5,middle:3,back:1}}
+  },{
+    meW:{wt:{drive:4,miss:3,block:2,serve:1,smash:1},lt:{block:3,drive:2,tsutsuki:1,receive:1},c:{back:4,middle:3,fore:1}},
+    opW:{wt:{drive:3,miss:3,block:1,flick:1},lt:{drive:2,block:2,tsutsuki:2,receive:1},c:{fore:3,middle:2,back:2}}
+  }];
+  const seqs=['WLLWWLLLWWLWLLWLWLWL','WWLWLWWLLW'];
+  S={me:'選手A',opp:'対戦相手',bestOf:5,first:'me',points:[],clips:[],sample:true};
+  seqs.forEach((q,gi)=>{
+    let a=0,b=0;
+    for(const ch of q){
+      const srv=server(gi+1,a,b),w=ch==='W'?'me':'opp',l=other(w),prof=P[gi][w==='me'?'meW':'opW'];
+      const wtW={...prof.wt};for(const t in wtW)if(!techOk(t,w,srv))wtW[t]=0;
+      const wt=pick(wtW);let lt;
+      if(wt==='serve')lt='receive';else if(wt==='receive')lt='serve';
+      else{const ltW={...prof.lt};for(const t in ltW)if(!techOk(t,l,srv))ltW[t]=0;lt=pick(ltW);}
+      S.points.push({w,wt,lt,c:pick(prof.c),v:null});
+      w==='me'?a++:b++;
+    }
+  });
+  return S;
+}
+
+/* ================= analysis ================= */
+function persp(pts,P){
+  const won=pts.filter(p=>p.w===P),lost=pts.filter(p=>p.w!==P);
+  const sT={},lMiss={},lBeat={},sC={},lC={};
+  W_TECH.forEach(t=>{sT[t]=0;lMiss[t]=0;lBeat[t]=0;});C_KEYS.forEach(c=>{sC[c]=0;lC[c]=0;});
+  won.forEach(p=>{if(p.wt)sT[p.wt]++;if(p.c)sC[p.c]++;});
+  lost.forEach(p=>{if(p.lt){(p.wt==='miss'?lMiss:lBeat)[p.lt]++;}if(p.c)lC[p.c]++;});
+  return {won:won.length,lost:lost.length,sT,lMiss,lBeat,sC,lC,ownMiss:lost.filter(p=>p.wt==='miss').length};
+}
+function base(pts){
+  let sv=[0,0],rc=[0,0],sl=0,maxL=0,cl=[0,0];
+  for(const p of pts){
+    if(p.win)sl=0;else{sl++;maxL=Math.max(maxL,sl);}
+    const t=p.srv==='me'?sv:rc;t[1]++;if(p.win)t[0]++;
+    if(p.a>=8&&p.b>=8){cl[1]++;if(p.win)cl[0]++;}
+  }
+  return {sv,rc,maxL,cl};
+}
+const pct=x=>x[1]?Math.round(x[0]/x[1]*100):null;
+const topOf=(obj,keys)=>keys.slice().sort((a,b)=>obj[b]-obj[a])[0];
+
+function advise(pts,f){
+  const A=[],me=persp(pts,'me'),op=persp(pts,'opp'),bs=base(pts);
+  const bad=(sc,t,x,q)=>A.push({kind:'bad',sc,t,x,q}),good=(sc,t,x,q)=>A.push({kind:'good',sc,t,x,q});
+  const T=n=>Math.ceil(n*f);
+  let missFlag=false;
+  L_TECH.forEach(t=>{
+    if(me.lMiss[t]>=T(2)){missFlag=true;bad(52+me.lMiss[t]*8,`${TECH[t]}のミスで${me.lMiss[t]}失点`,MISS[t],`me|lMiss|${t}`);}
+    if(me.lBeat[t]>=T(2))bad(48+me.lBeat[t]*8,`${TECH[t]}を打たれて${me.lBeat[t]}失点`,BEAT[t],`me|lBeat|${t}`);
+  });
+  const ot=topOf(op.sT,L_TECH);
+  if(ot&&op.sT[ot]>=T(3))bad(44+op.sT[ot]*6,`相手の得点源は${TECH[ot]}（${op.sT[ot]}点）`,COUNTER[ot],`opp|sT|${ot}`);
+  const lc=topOf(me.lC,C_KEYS),lcTot=C_KEYS.reduce((x,c)=>x+me.lC[c],0);
+  if(lc&&me.lC[lc]>=T(3)&&me.lC[lc]/lcTot>=.45)bad(43+me.lC[lc]*5,`自分の${COURSE[lc]}側で${me.lC[lc]}失点`,COURSE_LOSS[lc],`me|lC|${lc}`);
+  if(!missFlag&&me.ownMiss>=T(4))bad(40+me.ownMiss*4,`自分のミスで${me.ownMiss}失点`,'無理に打たず、回転をかけて台に入れる。相手のミスを待ってもいい。','me|lMissAll|');
+  const sp=pct(bs.sv),rp=pct(bs.rc);
+  if(bs.sv[1]>=T(6)&&sp<50)bad(42+(50-sp)/2,`自分のサーブで得点率${sp}%`,'サーブ後の3球目の待ち方を決める。出したら素早く基本姿勢に戻る。','me|lostSrv|');
+  if(bs.rc[1]>=T(6)&&rp<35)bad(42+(35-rp)/2,`レシーブ時の得点率${rp}%`,'レシーブで先手を取られている。安全に、相手の3球目を打ちにくいコースへ。','me|lostRcv|');
+  if(bs.maxL>=4)bad(36+bs.maxL*4,`${bs.maxL}連続失点があった`,'流れが悪い時は1本ごとに間を取る。タイムアウト（1試合1回・1分）も使える。');
+  if(bs.cl[1]>=3&&bs.cl[1]-2*bs.cl[0]>=1)bad(42,`終盤（8-8以降）は${bs.cl[0]}-${bs.cl[1]-bs.cl[0]}`,'終盤は得意なサーブと安全なレシーブで。新しいことを試さない。');
+  const mt=topOf(me.sT,L_TECH);
+  if(mt&&me.sT[mt]>=T(3))good(30+me.sT[mt]*5,`${TECH[mt]}で${me.sT[mt]}得点`,'今日の得点源。次のゲームも積極的に使う。',`me|sT|${mt}`);
+  const sc=topOf(me.sC,C_KEYS),scTot=C_KEYS.reduce((x,c)=>x+me.sC[c],0);
+  if(sc&&me.sC[sc]>=T(3)&&me.sC[sc]/scTot>=.45)good(29+me.sC[sc]*4,`相手の${COURSE[sc]}側で${me.sC[sc]}得点`,'ここが相手の弱点。狙い続ける。',`me|sC|${sc}`);
+  if(me.sT.miss>=T(3))good(26,`相手のミスで${me.sT.miss}得点`,'相手は粘られると崩れる。無理に打たず、つなげば点になる。','me|sT|miss');
+  if(bs.sv[1]>=T(6)&&sp>=65)good(25,`サーブ時の得点率${sp}%`,'サーブからの展開は良い。同じ組み立てを続ける。');
+  if(bs.rc[1]>=T(6)&&rp>=50)good(25,`レシーブ時の得点率${rp}%`,'レシーブから互角以上。今のレシーブを続ける。');
+  return {fix:A.filter(a=>a.kind==='bad').sort((a,b)=>b.sc-a.sc),keep:A.filter(a=>a.kind==='good').sort((a,b)=>b.sc-a.sc),me,op,bs};
+}
+// scene filter: "player|kind|key" -> predicate over derived points
+function sceneFilter(q){
+  const [P,kind,key]=q.split('|');
+  return p=>{
+    const won=p.w===P;
+    switch(kind){
+      case 'sT':return won&&p.wt===key;
+      case 'lMiss':return !won&&p.wt==='miss'&&p.lt===key;
+      case 'lBeat':return !won&&p.wt!=='miss'&&p.lt===key;
+      case 'lT':return !won&&p.lt===key;
+      case 'lMissAll':return !won&&p.wt==='miss';
+      case 'sC':return won&&p.c===key;
+      case 'lC':return !won&&p.c===key;
+      case 'lost':return !won;
+      case 'won':return won;
+      case 'lostSrv':return !won&&p.srv===P;
+      case 'lostRcv':return !won&&p.srv!==P;
+      case 'combo':{const [wt,lt]=key.split(',');return won&&(p.wt||'')===wt&&(p.lt||'')===lt;}
+      case 'one':return p.i===+key;
+    }
+    return false;
+  };
+}
+
+/* ================= render ================= */
+const nm=p=>esc(p==='me'?S.me:S.opp);
+function render(){
+  D=derive();
+  const cur=D.cur;
+  $('nmMe').textContent=S.me;$('nmOp').textContent=S.opp;
+  $('ptMe').textContent=cur.a;$('ptOp').textContent=cur.b;
+  $('gmMe').textContent=D.gw.me;$('gmOp').textContent=D.gw.opp;
+  $('srvMe').classList.toggle('off',D.srv!=='me');$('srvOp').classList.toggle('off',D.srv!=='opp');
+  $('fmt').textContent=`${S.bestOf}ゲームマッチ`;
+  $('gno').textContent=`G${cur.g}`;
+  $('sampleBadge').hidden=!S.sample;
+  $('mini').textContent=`G${cur.g}  ${cur.a}-${cur.b}  (${D.gw.me}-${D.gw.opp})`;
+  if(D.over)$('ctx').innerHTML=`<strong>試合終了</strong>　${D.gw.me}-${D.gw.opp}で${esc(D.gw.me>D.gw.opp?S.me:S.opp)}の勝ち`;
+  else{const n=cur.a+cur.b,deuce=cur.a>=10&&cur.b>=10;
+    $('ctx').innerHTML=`<strong>${esc(D.srv==='me'?S.me:S.opp)}のサーブ</strong>　${deuce?'デュース：1本ごとにサーブ交代':(n%2===0?'1本目':'2本目')}`;}
+  renderEntry();renderAnalysis();renderLog();renderRecBar();
+}
+
+function renderEntry(){
+  const srv=D.srv||'me',w=sel.w,l=w?other(w):null,dis=D.over?' disabled':'';
+  const opt=(group,k,label,ok,extra='')=>`<button class="opt ${extra}" data-g="${group}" data-v="${k}" aria-pressed="${sel[group]===k}"${ok&&!D.over?'':' disabled'}>${label}</button>`;
+  const serveMiss=sel.wt==='miss'&&sel.lt==='serve';
+  const all=D.games.flatMap(g=>g.pts),lp=all[all.length-1];
+  $('entry').innerHTML=`
+    <div class="step"><div class="slab"><span class="no">1</span>得点者</div>
+      <div class="who"><button class="whob me" data-g="w" data-v="me" aria-pressed="${w==='me'}"${dis}>${nm('me')}</button><button class="whob op" data-g="w" data-v="opp" aria-pressed="${w==='opp'}"${dis}>${nm('opp')}</button></div></div>
+    <div class="step"><div class="slab"><span class="no">2</span>得点した技術<small>${w?nm(w)+'の決め球':'得点者を選ぶと絞り込まれます'}</small></div>
+      <div class="opts">${W_TECH.map(t=>opt('wt',t,TECH[t],!w||techOk(t,w,srv),t==='miss'?'miss':'')).join('')}</div></div>
+    <div class="step"><div class="slab"><span class="no">3</span>失点した技術<small>${l?nm(l)+'がミスした球・打たれた球':'ミスした球・打たれた球'}</small></div>
+      <div class="opts">${L_TECH.map(t=>opt('lt',t,TECH[t],!l||techOk(t,l,srv))).join('')}</div></div>
+    <div class="step"><div class="slab"><span class="no">4</span>コース<small>${l?nm(l)+'のコートのどこで決まったか':'失点した側のコート'}${serveMiss?'（サーブミスは不要）':''}</small></div>
+      <div class="opts c3">${C_KEYS.map(c=>opt('c',c,COURSE[c]+'側',!serveMiss)).join('')}</div></div>
+    <div class="foot">
+      <div class="last">${lp?`直前：${pointText(lp)}`:'得点者から順に選ぶと、4つそろった時点で自動で記録します'}</div>
+      <button class="btn" id="clearBtn"${(w||sel.wt||sel.lt||sel.c)?'':' disabled'}>選び直す</button>
+      <button class="btn" id="saveBtn"${w&&!D.over?'':' disabled'}>この内容で記録</button>
+      <button class="btn" id="undoBtn"${S.points.length?'':' disabled'}>1点取り消す</button>
+    </div>`;
+}
+function howText(p){
+  const l=other(p.w);
+  if(p.wt==='miss')return `${nm(l)}の${p.lt?TECH[p.lt]+'ミス':'ミス'}`;
+  return [p.wt?TECH[p.wt]:'',p.lt?`▶ ${nm(l)}の${TECH[p.lt]}`:''].filter(Boolean).join(' ');
+}
+function pointText(p){
+  const a=p.win?p.a+1:p.a,b=p.win?p.b:p.b+1,h=howText(p);
+  return `${nm(p.w)}の得点（${a}-${b}）${h?'　'+h:''}${p.c?'・'+COURSE[p.c]+'側':''}`;
+}
+
+function barRows(items,max){
+  const rows=items.filter(it=>it.n>0).sort((a,b)=>b.n-a.n);
+  if(!rows.length)return '<div class="none">まだありません</div>';
+  return rows.map(it=>{const v=it.v>0;
+    return `<button class="bar${v?' play':''}" ${v?`data-scene="${it.q}" data-title="${esc(it.title)}"`:'tabindex="-1"'} title="${esc(it.label)}"><span class="lab">${it.label}</span><span class="track">${it.parts.map(p=>`<span class="fill" style="width:${p.n/max*100}%;background:${p.color}"></span>`).join('')}</span><span class="cnt">${it.n}</span><span class="pl">${v?'▶':''}</span></button>`;}).join('');
+}
+function vidCount(pts,q){const f=sceneFilter(q);return pts.filter(p=>p.v&&f(p)).length;}
+function courtRow(pts,label,obj,color,P,kind,titleFn){
+  const tot=C_KEYS.reduce((x,c)=>x+obj[c],0)||1;
+  return `<div class="court"><div class="cl">${label}</div><div class="cells">${C_KEYS.map(c=>{
+    const q=`${P}|${kind}|${c}`,v=vidCount(pts,q)>0;
+    return `<button class="cell" style="background:color-mix(in srgb, ${color} ${Math.round(obj[c]/tot*70)}%, var(--surface-2))" ${v?`data-scene="${q}" data-title="${esc(titleFn(c))}"`:'tabindex="-1"'}><b>${obj[c]}</b>${COURSE[c]}${v?' ▶':''}</button>`;}).join('')}</div></div>`;
+}
+function perspPanel(pts,P,x){
+  const name=nm(P),oppName=nm(other(P));
+  const max=Math.max(1,...W_TECH.map(t=>x.sT[t]),...L_TECH.map(t=>x.lMiss[t]+x.lBeat[t]));
+  const sItems=W_TECH.map(t=>{const q=`${P}|sT|${t}`;return {label:t==='miss'?`${oppName}のミス`:TECH[t],n:x.sT[t],q,v:vidCount(pts,q),title:`${P==='me'?S.me:S.opp}の得点：${t==='miss'?'相手のミス':TECH[t]}`,parts:[{n:x.sT[t],color:'var(--win)'}]};});
+  const lItems=L_TECH.map(t=>{const q=`${P}|lT|${t}`;return {label:TECH[t],n:x.lMiss[t]+x.lBeat[t],q,v:vidCount(pts,q),title:`${P==='me'?S.me:S.opp}の失点：${TECH[t]}`,parts:[{n:x.lMiss[t],color:'var(--loss)'},{n:x.lBeat[t],color:'var(--loss-mid)'}]};});
+  const pn=P==='me'?S.me:S.opp;
+  return `<div class="panel"><h3><b>${name}</b> の目線　${x.won}得点・${x.lost}失点</h3>
+    <div class="sub w"><span>何で得点したか</span><small>決め球</small></div><div class="blist">${barRows(sItems,max)}</div>
+    <div class="sub l"><span>何で失点したか</span><small>ミスした球・打たれた球</small></div>
+    <div class="legend"><span><i style="background:var(--loss)"></i>自分のミス</span><span><i style="background:var(--loss-mid)"></i>打たれた</span></div>
+    <div class="blist">${barRows(lItems,max)}</div>
+    ${courtRow(pts,`得点したコース（${oppName}のコート）`,x.sC,'var(--win)',P,'sC',c=>`${pn}の得点：相手の${COURSE[c]}側`)}
+    ${courtRow(pts,`失点したコース（${name}のコート）`,x.lC,'var(--loss)',P,'lC',c=>`${pn}の失点：${COURSE[c]}側`)}
+  </div>`;
+}
+function combos(pts){
+  const m={};
+  pts.forEach(p=>{if(!p.wt&&!p.lt)return;const k=`${p.w}|${p.wt||''}|${p.lt||''}`;m[k]=(m[k]||0)+1;});
+  const rows=Object.entries(m).filter(([,n])=>n>=2).sort((a,b)=>b[1]-a[1]).slice(0,6);
+  if(!rows.length)return '<div class="none">同じ決まり方が2回以上あると、ここに出ます。</div>';
+  return rows.map(([k,n])=>{const [w,wt,lt]=k.split('|');const l=other(w);
+    const txt=wt==='miss'?`${nm(l)}の${lt?TECH[lt]+'ミス':'ミス'}`:`${nm(w)}の${wt?TECH[wt]:'?'}${lt?` ▶ ${nm(l)}の${TECH[lt]}`:''}`;
+    const q=`${w}|combo|${wt},${lt}`,v=vidCount(pts,q)>0;
+    return `<button class="combo" ${v?`data-scene="${q}" data-title="${esc(txt.replace(/<[^>]+>/g,''))}"`:'tabindex="-1"'}><span class="dot" style="background:${w==='me'?'var(--win)':'var(--loss)'}"></span><span>${txt}<span style="color:var(--muted)">　→ ${nm(w)}の得点</span></span><span class="x">×${n}</span><span class="pl">${v?'▶':''}</span></button>`;}).join('');
+}
+function flowSvg(games){
+  const pts=games.flatMap(g=>g.pts);
+  if(pts.length<2)return '';
+  const W=600,H=130,pl=28,pr=8,pt=10,pb=18;
+  const ser=[],bounds=[];let di=0,pg=null;
+  pts.forEach((p,i)=>{if(p.g!==pg){if(pg!==null)bounds.push(i);pg=p.g;di=0;ser.push({x:i,y:0,start:true});}di+=p.win?1:-1;ser.push({x:i+1,y:di});});
+  const m=Math.max(3,...ser.map(s=>Math.abs(s.y)));
+  const X=x=>pl+(W-pl-pr)*x/pts.length,Y=y=>pt+(H-pt-pb)/2*(1-y/m);
+  const path=ser.map(s=>(s.start?'M':'L')+X(s.x).toFixed(1)+' '+Y(s.y).toFixed(1)).join(' ');
+  const lines=bounds.map(i=>`<line x1="${X(i)}" x2="${X(i)}" y1="${pt}" y2="${H-pb}" stroke="var(--line)" stroke-dasharray="3 3"/>`).join('');
+  let off=0;const gl=games.filter(g=>g.pts.length).map(g=>{const s=off;off+=g.pts.length;return `<text x="${X(s)+4}" y="${H-4}" font-size="11" fill="var(--muted)">G${g.g}</text>`;}).join('');
+  const end=ser[ser.length-1];
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="ゲームごとの点差の推移">
+    <line x1="${pl}" x2="${W-pr}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--muted)"/>
+    <line x1="${pl}" x2="${W-pr}" y1="${Y(m)}" y2="${Y(m)}" stroke="var(--line)"/>
+    <line x1="${pl}" x2="${W-pr}" y1="${Y(-m)}" y2="${Y(-m)}" stroke="var(--line)"/>
+    <text x="${pl-6}" y="${Y(m)+4}" font-size="11" fill="var(--muted)" text-anchor="end">+${m}</text>
+    <text x="${pl-6}" y="${Y(0)+4}" font-size="11" fill="var(--muted)" text-anchor="end">0</text>
+    <text x="${pl-6}" y="${Y(-m)+4}" font-size="11" fill="var(--muted)" text-anchor="end">−${m}</text>
+    ${lines}${gl}
+    <path d="${path}" fill="none" stroke="var(--table)" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="${X(end.x)}" cy="${Y(end.y)}" r="4.5" fill="var(--ball)"/>
+  </svg>`;
+}
+function adviceLi(a,tag){
+  const v=a.q&&vidCount(curScope(),a.q)>0;
+  return `<li><span class="tag ${a.kind}">${tag}</span><div><b>${a.t}</b><span>${a.x}</span>${v?`<div style="margin-top:6px"><button class="vbtn" data-scene="${a.q}" data-title="${esc(a.t)}">▶ この場面を見る</button></div>`:''}</div></li>`;
+}
+let scopePts=[];const curScope=()=>scopePts;
+function analysisBlock(pts,games,f,title){
+  scopePts=pts;
+  const {fix,keep,me,op,bs}=advise(pts,f);
+  const sp=pct(bs.sv),rp=pct(bs.rc),hasV=pts.some(p=>p.v);
+  return `
+  <div class="panel">
+    <h3>${title}</h3>
+    <div class="tiles">
+      <div class="tile"><div class="k">得点 − 失点</div><div class="v">${me.won}<small>−</small>${me.lost}</div></div>
+      <div class="tile"><div class="k">サーブ時の得点率</div><div class="v">${sp??'−'}<small>${sp!=null?'%':''} ${bs.sv[0]}/${bs.sv[1]}</small></div></div>
+      <div class="tile"><div class="k">レシーブ時の得点率</div><div class="v">${rp??'−'}<small>${rp!=null?'%':''} ${bs.rc[0]}/${bs.rc[1]}</small></div></div>
+      <div class="tile"><div class="k">${nm('me')}のミス</div><div class="v">${me.ownMiss}<small>本</small></div></div>
+    </div>
+    ${hasV?`<div class="acts" style="justify-content:flex-start"><button class="btn" data-scene="me|lost|" data-title="${esc(S.me)}の失点場面">▶ 失点場面を続けて見る</button><button class="btn" data-scene="me|won|" data-title="${esc(S.me)}の得点場面">▶ 得点場面を続けて見る</button></div>`:''}
+  </div>
+  <div class="panel"><h3>${nm('me')}へのアドバイス</h3>
+    ${fix.length+keep.length?`<ul class="advice">${fix.slice(0,4).map(a=>adviceLi(a,'課題')).join('')}${keep.slice(0,2).map(a=>adviceLi(a,'続ける')).join('')}</ul>`:'<div class="none">まだ傾向が出るほどの点数がありません。</div>'}
+  </div>
+  ${hasV?'<div class="hint">▶ の付いた項目をタップすると、その場面の動画を続けて再生します。</div>':''}
+  <div class="persp">${perspPanel(pts,'me',me)}${perspPanel(pts,'opp',op)}</div>
+  <div class="panel"><h3>よくあった決まり方</h3><div>${combos(pts)}</div></div>
+  ${pts.length>=2?`<div class="panel flow"><h3>点差の推移（上が${nm('me')}のリード）</h3>${flowSvg(games)}</div>`:''}`;
+}
+const matchF=n=>Math.max(1,n*0.8);
+function renderAnalysis(){
+  const played=D.games.filter(g=>g.pts.length);
+  if(!played.length){$('anaChips').innerHTML='';$('anaBody').innerHTML='<div class="empty">記録を始めると、ここにゲームごとの分析が出ます。</div>';return;}
+  const valid=['all',...played.map(g=>String(g.g))];
+  if(!valid.includes(anaSel))anaSel=String(played[played.length-1].g);
+  $('anaChips').innerHTML=played.map(g=>`<button class="chip" data-sel="${g.g}" aria-pressed="${anaSel==String(g.g)}">第${g.g}ゲーム ${g.a}-${g.b}</button>`).join('')+`<button class="chip" data-sel="all" aria-pressed="${anaSel==='all'}">試合全体</button>`
+    +`<button class="chip" id="copyBtn" style="margin-left:auto">選手に伝える内容をコピー</button>`;
+  if(anaSel==='all')$('anaBody').innerHTML=analysisBlock(played.flatMap(g=>g.pts),played,matchF(played.length),'試合全体');
+  else{const g=played.find(x=>String(x.g)===anaSel);
+    $('anaBody').innerHTML=analysisBlock(g.pts,[g],1,`第${g.g}ゲーム ${g.a}-${g.b}${g.done?(g.winner==='me'?'（取った）':'（落とした）'):'（進行中）'}`);}
+}
+function renderLog(){
+  const played=D.games.filter(g=>g.pts.length);
+  if(!played.length){$('logBody').innerHTML='<div class="empty">まだ記録がありません。</div>';return;}
+  $('logBody').innerHTML=played.slice().reverse().map(g=>`<div class="lg"><h4>第${g.g}ゲーム　${g.a}-${g.b}</h4>${g.pts.slice().reverse().map((p,j)=>{
+    const a=p.win?p.a+1:p.a,b=p.win?p.b:p.b+1,h=howText(p);
+    return `<div class="row"><span class="meta">${g.pts.length-j}</span><span class="sc">${a}-${b}</span><span><span class="r ${p.win?'w':'l'}">${nm(p.w)}</span>　${h||'内容未記録'}${p.c?`<span class="meta">・${COURSE[p.c]}側</span>`:''}<span class="meta">・${nm(p.srv)}のサーブ</span></span>${p.v?`<button class="vbtn" data-scene="me|one|${p.i}" data-title="第${g.g}ゲーム ${a}-${b}">▶ 動画</button>`:'<span></span>'}</div>`;}).join('')}</div>`).join('');
+}
+
+/* ================= camera & recording ================= */
+const REC={stream:null,mr:null,clip:null,t0:0,seq:0,tick:null,writes:Promise.resolve()};
+const recording=()=>REC.mr&&REC.mr.state==='recording';
+function pickMime(){
+  if(!window.MediaRecorder)return null;
+  for(const m of ['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'])
+    if(MediaRecorder.isTypeSupported(m))return m;
+  return '';
+}
+async function startCamera(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('このブラウザではカメラが使えません。Safari または Chrome で開いてください');return false;}
+  try{
+    REC.stream=await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}},audio:true});
+  }catch(e){
+    try{REC.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});}
+    catch(e2){toast(e2.name==='NotAllowedError'?'カメラの使用が許可されていません。ブラウザの設定でカメラを許可してください':'カメラを起動できませんでした');return false;}
+  }
+  $('preview').srcObject=REC.stream;$('camPh').hidden=true;$('mini').hidden=false;
+  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
+  keepAwake();renderRecBar();return true;
+}
+function startRec(){
+  const mime=pickMime();
+  if(mime===null){toast('このブラウザでは録画できません');return;}
+  const id='c'+Date.now();
+  try{REC.mr=new MediaRecorder(REC.stream,mime?{mimeType:mime,videoBitsPerSecond:2500000}:{videoBitsPerSecond:2500000});}
+  catch(e){toast('録画を開始できませんでした');return;}
+  REC.clip={id,mime:REC.mr.mimeType||mime||'video/webm',startedAt:Date.now(),dur:0};
+  S.clips.push(REC.clip);save();
+  REC.seq=0;
+  REC.mr.ondataavailable=e=>{if(e.data&&e.data.size){const seq=REC.seq++;REC.writes=REC.writes.then(()=>vdb.add(id,seq,e.data)).catch(()=>toast('動画の保存に失敗しました。端末の空き容量を確認してください'));}};
+  REC.mr.onstop=()=>{REC.clip.dur=(performance.now()-REC.t0)/1000;save();REC.mr=null;clearInterval(REC.tick);renderRecBar();};
+  REC.mr.start(2000);REC.t0=performance.now();
+  clearInterval(REC.tick);REC.tick=setInterval(()=>{$('recTime').textContent=fmtT((performance.now()-REC.t0)/1000);},500);
+  keepAwake();renderRecBar();
+}
+function stopRec(){if(recording())REC.mr.stop();}
+// At each game end: close the current file and continue in a new one, so the finished game is a complete, seekable video
+function splitRec(){
+  if(!recording())return Promise.resolve();
+  REC.splitting=new Promise(res=>{
+    const mr=REC.mr,done=mr.onstop;
+    mr.onstop=()=>{done();REC.writes.then(()=>{if(REC.stream)startRec();res();});};
+    mr.stop();
+  });
+  return REC.splitting;
+}
+function nowV(){return recording()?{clip:REC.clip.id,t:Math.max(0,(performance.now()-REC.t0)/1000)}:null;}
+const fmtT=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0');};
+function renderRecBar(){
+  const on=!!REC.stream,r=recording();
+  $('recBtn').disabled=!on;
+  $('recBtn').textContent=r?'録画停止':'録画開始';
+  $('recBtn').className='btn '+(r?'':'rec');
+  $('hud').hidden=!r;
+  const n=S.clips.length,linked=S.points.filter(p=>p.v).length;
+  $('saveVidBtn').hidden=!n||r;
+  $('recInfo').textContent=r?'録画中。記録した各点に動画の位置がひも付きます':
+    (n?`動画 ${n}本・動画付きの記録 ${linked}点`:(on?'録画を始めると、記録した各点に動画の位置がひも付きます':'録画しなくても記録と分析はできます'));
+}
+async function saveVideos(){
+  if(!S.clips.length)return;
+  await REC.writes;
+  for(let i=0;i<S.clips.length;i++){
+    const c=S.clips[i];
+    const blob=await vdb.blob(c.id,c.mime);
+    if(!blob.size){toast('保存できる動画がありません');continue;}
+    const ext=c.mime.includes('mp4')?'mp4':'webm';
+    const d=new Date(c.startedAt),stamp=`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`;
+    const name=`卓球_${stamp}_${i+1}.${ext}`;
+    const file=new File([blob],name,{type:c.mime});
+    try{
+      if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});continue;}
+    }catch(e){if(e.name==='AbortError')continue;}
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
+    setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},60000);
+  }
+}
+
+/* ================= scene player ================= */
+const PL={list:[],i:0,title:'',url:null,urlClip:null,stopAt:0};
+async function openScenes(q,title){
+  const f=sceneFilter(q);
+  const pool=q.includes('|one|')?D.games.flatMap(g=>g.pts):(scopePts.length?scopePts:D.games.flatMap(g=>g.pts));
+  PL.list=pool.filter(p=>p.v&&f(p));
+  if(!PL.list.length){toast('この項目には動画付きの記録がありません');return;}
+  PL.i=0;PL.title=title||'場面';$('plTitle').textContent=PL.title;
+  $('player').hidden=false;
+  await playScene();
+}
+async function clipUrl(clipId){
+  if(REC.splitting)await REC.splitting;
+  const live=recording()&&REC.clip.id===clipId;
+  if(PL.url&&PL.urlClip===clipId&&!live)return PL.url;
+  if(PL.url)URL.revokeObjectURL(PL.url);
+  if(live){await REC.writes;}
+  const c=S.clips.find(x=>x.id===clipId);
+  const blob=await vdb.blob(clipId,c?c.mime:'video/webm');
+  PL.url=blob.size?URL.createObjectURL(blob):null;PL.urlClip=live?null:clipId;
+  return PL.url;
+}
+function seekable(v){
+  return new Promise(res=>{
+    if(isFinite(v.duration))return res();
+    const done=()=>{v.removeEventListener('durationchange',on);res();};
+    const on=()=>{if(isFinite(v.duration)){v.currentTime=0;done();}};
+    v.addEventListener('durationchange',on);
+    try{v.currentTime=1e101;}catch(e){}
+    setTimeout(done,4000);
+  });
+}
+async function playScene(){
+  const p=PL.list[PL.i],v=$('pv');
+  const a=p.win?p.a+1:p.a,b=p.win?p.b:p.b+1;
+  $('plPos').textContent=`${PL.i+1} / ${PL.list.length}　第${p.g}ゲーム ${a}-${b}`;
+  $('plNote').innerHTML=pointText(p);
+  $('plPrev').disabled=PL.i===0;$('plNext').disabled=PL.i>=PL.list.length-1;
+  const url=await clipUrl(p.v.clip);
+  if(!url){$('plNote').textContent='この場面の動画が見つかりません。';return;}
+  if(v.src!==url){v.src=url;await new Promise(r=>{v.onloadedmetadata=r;v.onerror=r;});await seekable(v);}
+  if(v.error){$('plNote').textContent=recording()&&REC.clip.id===p.v.clip?'録画中のゲームの動画は、ゲームが終わってから見られます。':'この動画を再生できませんでした。';return;}
+  const from=Math.max(0,p.v.t-PRE);PL.stopAt=p.v.t+POST;
+  try{v.currentTime=from;}catch(e){}
+  try{await v.play();}catch(e){}
+}
+$('pv').addEventListener('timeupdate',()=>{
+  const v=$('pv');if($('player').hidden||!PL.list.length)return;
+  if(v.currentTime>=PL.stopAt){
+    if(PL.i<PL.list.length-1){PL.i++;playScene();}else{v.pause();PL.stopAt=Infinity;}
+  }
+});
+function closePlayer(){const v=$('pv');v.pause();$('player').hidden=true;}
+$('plPrev').onclick=()=>{if(PL.i>0){PL.i--;playScene();}};
+$('plNext').onclick=()=>{if(PL.i<PL.list.length-1){PL.i++;playScene();}};
+$('plReplay').onclick=()=>playScene();
+$('plClose').onclick=closePlayer;
+
+/* ================= game break ================= */
+function topList(obj,keys,labelFn){return keys.filter(k=>obj[k]>0).sort((a,b)=>obj[b]-obj[a]).slice(0,3).map(k=>`${labelFn(k)}${obj[k]}`).join('・')||'−';}
+function summaryLines(me,op){
+  const lossObj=x=>{const o={};L_TECH.forEach(t=>o[t]=x.lMiss[t]+x.lBeat[t]);return o;};
+  const sl=(x,P)=>topList(x.sT,W_TECH,t=>t==='miss'?`${nm(other(P))}のミス`:TECH[t]);
+  return [{who:nm('me'),s:sl(me,'me'),l:topList(lossObj(me),L_TECH,t=>TECH[t])},{who:nm('opp'),s:sl(op,'opp'),l:topList(lossObj(op),L_TECH,t=>TECH[t])}];
+}
+const unesc=s=>s.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'");
+function copyText(g,isMatch){
+  const pts=isMatch?D.games.flatMap(x=>x.pts):g.pts;
+  const {fix,keep,me,op,bs}=advise(pts,isMatch?matchF(D.games.length):1);
+  let t=isMatch?`【試合終了 ${D.gw.me}-${D.gw.opp}】\n`:`【第${g.g}ゲーム ${g.a}-${g.b}】\n`;
+  t+=(isMatch?'次の試合への課題':'次のゲームの指示')+'\n';
+  fix.slice(0,3).forEach((a,i)=>t+=`${i+1}. ${a.t}：${a.x}\n`);
+  if(!fix.length)t+='・大きな課題なし。今の戦い方を続ける\n';
+  if(keep[0])t+=`続けること：${keep[0].t}。${keep[0].x}\n`;
+  summaryLines(me,op).forEach(r=>t+=`${r.who}　得点：${r.s}／失点：${r.l}\n`);
+  t+=`サーブ時 ${bs.sv[0]}/${bs.sv[1]}　レシーブ時 ${bs.rc[0]}/${bs.rc[1]}`;
+  return unesc(t);
+}
+function doCopy(t){try{navigator.clipboard.writeText(t).then(()=>toast('コピーしました'),()=>fallbackCopy(t));}catch(e){fallbackCopy(t);}}
+function fallbackCopy(t){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy');}catch(e){}ta.remove();toast(ok?'コピーしました':'コピーできませんでした');}
+function toast(m){const el=$('toast');el.textContent=m;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,2600);}
+
+function showBreak(g){
+  const isMatch=D.over,pts=isMatch?D.games.flatMap(x=>x.pts):g.pts;
+  scopePts=pts;
+  const {fix,keep,me,op,bs}=advise(pts,isMatch?matchF(D.games.length):1);
+  const won=isMatch?D.gw.me>D.gw.opp:g.winner==='me';
+  const lostV=pts.some(p=>p.v&&p.w==='opp');
+  $('brkIn').innerHTML=`
+    <div class="brk-head">
+      <div><div style="font-size:13px;color:var(--muted)">${isMatch?'試合終了':`第${g.g}ゲーム終了　ゲームカウント ${D.gw.me}-${D.gw.opp}`}</div>
+      <h2>${isMatch?`${D.gw.me}-${D.gw.opp}で${won?'勝ち':'負け'}`:`${g.a}-${g.b}で${won?'取った':'落とした'}`}</h2></div>
+      ${isMatch?'':`<div><div class="timer" id="tm">1:00</div><div class="timer-l">ゲーム間の休憩</div></div>`}
+    </div>
+    <div style="font-weight:700">${isMatch?'次の試合への課題':'次のゲームの指示'}</div>
+    ${fix.length?`<ol class="orders">${fix.slice(0,3).map(a=>`<li><div><b>${a.t}</b><span>${a.x}</span>${a.q&&vidCount(pts,a.q)?`<div style="margin-top:6px"><button class="vbtn" data-scene="${a.q}" data-title="${esc(a.t)}">▶ この場面を見せる</button></div>`:''}</div></li>`).join('')}</ol>`:'<div class="keep">大きな課題はありません。今の戦い方を続けましょう。</div>'}
+    ${keep[0]?`<div class="keep"><b>続けること：</b>${keep[0].t}。${keep[0].x}</div>`:''}
+    <div class="summ">${summaryLines(me,op).map(r=>`<div><b>${r.who}</b>　得点：${r.s}　／　失点：${r.l}</div>`).join('')}
+      <div style="color:var(--muted)">サーブ時 ${bs.sv[0]}/${bs.sv[1]}　レシーブ時 ${bs.rc[0]}/${bs.rc[1]}</div></div>
+    <div class="acts">
+      ${lostV?`<button class="btn" data-scene="me|lost|" data-title="${esc(S.me)}の失点場面">▶ 失点場面を見る</button>`:''}
+      <button class="btn" id="bCopy">選手に伝える内容をコピー</button>
+      <button class="btn" id="bDetail">詳しい分析</button>
+      <button class="btn primary" id="bNext">${isMatch?'閉じる':`第${g.g+1}ゲームを記録する`}</button>
+    </div>`;
+  $('brk').hidden=false;
+  $('bCopy').onclick=()=>doCopy(copyText(g,isMatch));
+  $('bDetail').onclick=()=>{closeBreak();anaSel=isMatch?'all':String(g.g);setTab('ana');renderAnalysis();};
+  $('bNext').onclick=closeBreak;
+  clearInterval(timerId);
+  if(!isMatch){
+    const end=Date.now()+60000;
+    const tick=()=>{const el=$('tm');if(!el){clearInterval(timerId);return;}const r=Math.ceil((end-Date.now())/1000);
+      if(r<=0){el.textContent='時間';el.classList.add('over');clearInterval(timerId);return;}
+      el.textContent=`${Math.floor(r/60)}:${String(r%60).padStart(2,'0')}`;};
+    tick();timerId=setInterval(tick,250);
+  }
+}
+function closeBreak(){$('brk').hidden=true;clearInterval(timerId);}
+
+/* ================= events ================= */
+let wake=null;
+async function keepAwake(){try{if(!wake&&navigator.wakeLock&&document.visibilityState==='visible'){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>wake=null);}}catch(e){}}
+
+function commit(){
+  if(D.over||!sel.w)return;
+  const gBefore=D.cur.g;
+  S.points.push({w:sel.w,wt:sel.wt,lt:sel.lt,c:sel.c,v:sel.v||nowV()});
+  sel=emptySel();
+  save();render();keepAwake();
+  const g=D.games.find(x=>x.g===gBefore);
+  if(g&&g.done&&g.pts[g.pts.length-1].i===S.points.length-1){
+    if(D.over)stopRec();else splitRec();
+    showBreak(g);
+  }
+}
+function choose(group,v){
+  const srv=D.srv||'me';
+  if(!sel.w&&!sel.wt&&!sel.lt&&!sel.c)sel.v=nowV();   // the rally just ended: mark the video here
+  sel[group]=sel[group]===v?null:v;
+  if(group==='w'&&sel.w){
+    if(sel.wt&&!techOk(sel.wt,sel.w,srv))sel.wt=null;
+    if(sel.lt&&!techOk(sel.lt,other(sel.w),srv))sel.lt=null;
+  }
+  if(group==='wt'&&sel.wt==='serve')sel.lt='receive';
+  if(group==='wt'&&sel.wt==='receive')sel.lt='serve';
+  if(sel.wt==='miss'&&sel.lt==='serve')sel.c=null;
+  const complete=sel.w&&sel.wt&&sel.lt&&(sel.c||(sel.wt==='miss'&&sel.lt==='serve'));
+  if(complete)commit();else renderEntry();
+}
+document.addEventListener('click',e=>{
+  const s=e.target.closest('[data-scene]');if(s){openScenes(s.dataset.scene,s.dataset.title);return;}
+  const o=e.target.closest('[data-g]');if(o&&!o.disabled){choose(o.dataset.g,o.dataset.v);return;}
+  const c=e.target.closest('[data-sel]');if(c){anaSel=c.dataset.sel;renderAnalysis();return;}
+  const id=e.target.id;
+  if(id==='copyBtn'){anaSel==='all'?doCopy(copyText(null,true)):doCopy(copyText(D.games.find(x=>String(x.g)===anaSel),false));}
+  else if(id==='saveBtn')commit();
+  else if(id==='clearBtn'){sel=emptySel();renderEntry();}
+  else if(id==='undoBtn'){if(!S.points.length)return;S.points.pop();sel=emptySel();save();closeBreak();render();toast('1点取り消しました');}
+});
+$('camBtn').onclick=()=>startCamera();
+$('recBtn').onclick=()=>{recording()?stopRec():startRec();};
+$('saveVidBtn').onclick=()=>saveVideos();
+function setTab(t){['rec','ana','log'].forEach(x=>{$('tab-'+x).setAttribute('aria-selected',x===t);$('v-'+x).hidden=x!==t;});}
+['rec','ana','log'].forEach(x=>$('tab-'+x).onclick=()=>setTab(x));
+$('newBtn').onclick=()=>{
+  const n=S.clips.length;
+  $('setupWarn').textContent=recording()?'録画中です。録画を止めてから新しい試合を始めてください。':
+    `今の記録${n?`と動画${n}本`:''}は消えます。${n?'動画を残したい場合は、先に「動画を保存」で端末に保存してください。':'必要なら先に「分析」タブから内容をコピーしてください。'}`;
+  $('setup').hidden=false;
+};
+$('setupCancel').onclick=()=>{$('setup').hidden=true;};
+$('setupForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(recording()){toast('先に録画を止めてください');return;}
+  try{await vdb.clear();}catch(err){}
+  if(PL.url){URL.revokeObjectURL(PL.url);PL.url=null;PL.urlClip=null;}
+  S={me:$('fMe').value.trim()||'選手',opp:$('fOp').value.trim()||'対戦相手',bestOf:+$('fBest').value,first:$('fFirst').value,points:[],clips:[],sample:false};
+  sel=emptySel();save();anaSel=null;$('setup').hidden=true;closeBreak();setTab('rec');render();keepAwake();
+});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')keepAwake();});
+window.addEventListener('beforeunload',e=>{if(recording()){e.preventDefault();e.returnValue='';}});
+
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+S=load()||sampleMatch();
+render();
+</script>
+</body>
+</html>
