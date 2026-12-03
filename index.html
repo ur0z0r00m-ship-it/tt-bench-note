@@ -51,7 +51,13 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .cam .ph b{color:#fff;font-size:15px}
 .cam .hud{position:absolute;left:10px;top:10px;display:flex;gap:6px;align-items:center;background:rgba(0,0,0,.55);color:#fff;border-radius:6px;padding:3px 8px;font-size:13px;font-variant-numeric:tabular-nums}
 .cam .hud i{width:10px;height:10px;border-radius:50%;background:var(--rec);animation:blink 1.2s steps(2) infinite}
-.cam .mini{position:absolute;right:10px;top:10px;background:rgba(0,0,0,.55);color:#fff;border-radius:6px;padding:2px 8px;font-family:var(--font-score);font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.cam .mini{position:absolute;right:10px;top:10px;max-width:calc(100% - 110px);background:rgba(0,0,0,.6);color:#fff;border-radius:6px;padding:3px 10px;display:flex;align-items:center;gap:8px;font-size:12px;white-space:nowrap}
+.cam .mini .n{overflow:hidden;text-overflow:ellipsis;max-width:6em;display:flex;align-items:center;gap:4px}
+.cam .mini .n.s::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ball);flex:none}
+.cam .mini b{font-family:var(--font-score);font-size:22px;font-variant-numeric:tabular-nums;line-height:1}
+.cam .mini small{opacity:.8;font-family:var(--font-score);font-size:14px}
+.cam .rot{position:absolute;left:10px;right:10px;bottom:10px;background:rgba(238,132,32,.92);color:#1a1205;border-radius:8px;padding:8px 10px;font-size:12px;display:grid;gap:2px}
+.cam .rot b{font-size:14px}
 @keyframes blink{50%{opacity:.2}}
 .recbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .recbar .info{font-size:12px;color:var(--muted);margin-right:auto;min-width:0}
@@ -195,22 +201,54 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
   .opt{font-size:13px}
   .mid{font-size:11px}
 }
+/* phone held sideways: camera left, entry right, no page scroll on the record tab */
+@media (orientation:landscape) and (max-height:560px){
+  .wrap{padding-block:6px 8px;gap:6px}
+  .hdr{display:flex;gap:8px;align-items:center}
+  .hdr .top{flex:none;gap:6px}
+  .hdr .brand,.hdr .badge{display:none}
+  .hdr .tabs{flex:1;padding:3px}
+  .hdr .tabs button{padding:5px}
+  .btn{padding:4px 10px;font-size:13px}
+  .recgrid{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:10px;
+    height:calc(100dvh - 58px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+  .recl{grid-template-rows:minmax(0,1fr) auto auto;gap:6px;min-height:0}
+  .cam{aspect-ratio:auto;height:100%;min-height:0}
+  .board{display:none}
+  .ctx{font-size:12px}
+  .recbar .info{display:none}
+  .recbar{justify-content:flex-end}
+  .entry{overflow-y:auto;min-height:0;gap:4px;align-content:start;padding-right:2px}
+  .step{gap:2px}
+  .slab{font-size:12px;line-height:1.3}
+  .slab small{font-size:11px}
+  .entry>*{min-width:0}
+  .who{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .whob{min-height:34px;padding:3px;font-size:15px}
+  .opts{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+  .opts.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .opt{min-height:30px;padding:2px;font-size:11.5px;line-height:1.15;overflow-wrap:anywhere}
+  .foot{flex-wrap:nowrap;gap:6px}
+  .last{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 0}
+  .cam .rot{display:none}
+}
 @media (prefers-reduced-motion:reduce){.cam .hud i{animation:none}}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="top">
-    <div class="brand"><i></i>卓球ベンチノート</div>
-    <span class="badge" id="sampleBadge" hidden>サンプルの試合</span>
-    <button class="btn" id="newBtn">新しい試合</button>
-  </div>
-
-  <div class="tabs" role="tablist">
-    <button role="tab" id="tab-rec" aria-selected="true">記録</button>
-    <button role="tab" id="tab-ana" aria-selected="false">分析</button>
-    <button role="tab" id="tab-log" aria-selected="false">ログ</button>
-  </div>
+  <header class="hdr">
+    <div class="top">
+      <div class="brand"><i></i>卓球ベンチノート</div>
+      <span class="badge" id="sampleBadge" hidden>サンプルの試合</span>
+      <button class="btn" id="newBtn">新しい試合</button>
+    </div>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-rec" aria-selected="true">記録</button>
+      <button role="tab" id="tab-ana" aria-selected="false">分析</button>
+      <button role="tab" id="tab-log" aria-selected="false">ログ</button>
+    </div>
+  </header>
 
   <section id="v-rec">
     <div class="recgrid">
@@ -220,9 +258,11 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
           <div class="ph" id="camPh"><b>カメラは止まっています</b><span>スマホを三脚に固定し、台全体が入る位置から撮影してください。</span><button class="btn primary" id="camBtn">カメラを起動</button></div>
           <div class="hud" id="hud" hidden><i></i><span id="recTime">0:00</span></div>
           <div class="mini" id="mini" hidden></div>
+          <div class="rot" id="rotHint" hidden><b>↻ スマホを横向きにしてください</b><span>横向きのほうが台全体を広く撮れます。録画を始める前に向きを決めてください。</span></div>
         </div>
         <div class="recbar">
           <div class="info" id="recInfo">録画しなくても記録と分析はできます</div>
+          <button class="btn" id="lockBtn" hidden>横向きに固定</button>
           <button class="btn rec" id="recBtn" disabled>録画開始</button>
           <button class="btn" id="saveVidBtn" hidden>動画を保存</button>
         </div>
@@ -495,7 +535,7 @@ function render(){
   $('fmt').textContent=`${S.bestOf}ゲームマッチ`;
   $('gno').textContent=`G${cur.g}`;
   $('sampleBadge').hidden=!S.sample;
-  $('mini').textContent=`G${cur.g}  ${cur.a}-${cur.b}  (${D.gw.me}-${D.gw.opp})`;
+  $('mini').innerHTML=`<span class="n${D.srv==='me'?' s':''}">${nm('me')}</span><b>${cur.a}-${cur.b}</b><span class="n${D.srv==='opp'?' s':''}">${nm('opp')}</span><small>G${cur.g}・${D.gw.me}-${D.gw.opp}</small>`;
   if(D.over)$('ctx').innerHTML=`<strong>試合終了</strong>　${D.gw.me}-${D.gw.opp}で${esc(D.gw.me>D.gw.opp?S.me:S.opp)}の勝ち`;
   else{const n=cur.a+cur.b,deuce=cur.a>=10&&cur.b>=10;
     $('ctx').innerHTML=`<strong>${esc(D.srv==='me'?S.me:S.opp)}のサーブ</strong>　${deuce?'デュース：1本ごとにサーブ交代':(n%2===0?'1本目':'2本目')}`;}
@@ -656,7 +696,7 @@ async function startCamera(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('このブラウザではカメラが使えません。Safari または Chrome で開いてください');return false;}
   try{
     REC.stream=await navigator.mediaDevices.getUserMedia({
-      video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}},audio:true});
+      video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60},aspectRatio:{ideal:16/9}},audio:true});
   }catch(e){
     try{REC.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});}
     catch(e2){toast(e2.name==='NotAllowedError'?'カメラの使用が許可されていません。ブラウザの設定でカメラを許可してください':'カメラを起動できませんでした');return false;}
@@ -694,6 +734,7 @@ function splitRec(){
 function nowV(){return recording()?{clip:REC.clip.id,t:Math.max(0,(performance.now()-REC.t0)/1000)}:null;}
 const fmtT=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0');};
 function renderRecBar(){
+  if(typeof renderOrientation==='function')renderOrientation();
   const on=!!REC.stream,r=recording();
   $('recBtn').disabled=!on;
   $('recBtn').textContent=r?'録画停止':'録画開始';
@@ -884,6 +925,26 @@ document.addEventListener('click',e=>{
   else if(id==='undoBtn'){if(!S.points.length)return;S.points.pop();sel=emptySel();save();closeBreak();render();toast('1点取り消しました');}
 });
 $('camBtn').onclick=()=>startCamera();
+
+/* ---------- orientation ---------- */
+const portraitMq=matchMedia('(orientation: portrait)');
+const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const canLock=!isIOS&&screen.orientation&&typeof screen.orientation.lock==='function';
+function renderOrientation(){
+  $('rotHint').hidden=!(REC.stream&&portraitMq.matches&&!recording());
+  $('lockBtn').hidden=!(canLock&&REC.stream);
+}
+let lastPortrait=portraitMq.matches;
+const onOrient=()=>{
+  if(recording()&&portraitMq.matches!==lastPortrait)toast('録画中は向きを変えないでください。映像が横倒しになることがあります');
+  lastPortrait=portraitMq.matches;renderOrientation();
+};
+portraitMq.addEventListener?portraitMq.addEventListener('change',onOrient):portraitMq.addListener(onOrient);
+$('lockBtn').onclick=async()=>{
+  try{await screen.orientation.lock('landscape');toast('横向きに固定しました');return;}catch(e){}
+  try{await document.documentElement.requestFullscreen();await screen.orientation.lock('landscape');toast('横向きに固定しました');}
+  catch(e){toast('固定できませんでした。端末の画面回転を有効にして、横向きにしてください');}
+};
 $('recBtn').onclick=()=>{recording()?stopRec():startRec();};
 $('saveVidBtn').onclick=()=>saveVideos();
 function setTab(t){['rec','ana','log'].forEach(x=>{$('tab-'+x).setAttribute('aria-selected',x===t);$('v-'+x).hidden=x!==t;});}
